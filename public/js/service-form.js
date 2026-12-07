@@ -37,6 +37,10 @@ window.ServiceForm = (() => {
     const pctInput = form.querySelector('[name="profit_pct"]');
     if (priceInput) priceInput.addEventListener('input', renderProfitPreview);
     if (pctInput) pctInput.addEventListener('input', renderProfitPreview);
+    const catInput = document.getElementById('categorySelect');
+    const cliInput = document.getElementById('clientSelect');
+    if (catInput) catInput.addEventListener('change', () => renderFreightSection());
+    if (cliInput) cliInput.addEventListener('change', () => renderFreightSection());
   }
 
   function renderProfitPreview() {
@@ -47,6 +51,61 @@ window.ServiceForm = (() => {
     if (!price) { el.innerHTML = ''; return; }
     const mine = price * (pct / 100);
     el.innerHTML = `Mi parte: <strong class="text-success">$${mine.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>`;
+  }
+
+  // ---------- freight (origen / destino solo para Fletes) ----------
+  // Guardamos el estado en el DOM directamente para no romper nada si el modal
+  // se cierra y reabre.
+  let freightCache = { origin: '', destination: '', sameAsClient: true };
+
+  function getClientAddress() {
+    const id = Number(form.client_id.value || 0);
+    const c = clients.find(x => x.id === id);
+    return c && c.address ? c.address : '';
+  }
+
+  function renderFreightSection() {
+    const box = document.getElementById('freightSection');
+    if (!box) return;
+    const cat = document.getElementById('categorySelect').value;
+    if (cat !== 'Fletes') {
+      box.innerHTML = '';
+      return;
+    }
+    const clientAddr = getClientAddress();
+    const sameChecked = freightCache.sameAsClient;
+    const originVal = sameChecked ? '' : (freightCache.origin || '');
+    const destVal = freightCache.destination || '';
+    box.innerHTML = `
+      <div class="border rounded p-2 mb-2" style="background:#f8f9fa;">
+        <div class="small text-muted mb-2">📍 Direcciones del flete</div>
+        <div class="form-check form-check-sm mb-2">
+          <input class="form-check-input" type="checkbox" id="sameAsClientChk" ${sameChecked ? 'checked' : ''} />
+          <label class="form-check-label small" for="sameAsClientChk">
+            Usar dirección del cliente como origen
+            ${clientAddr ? `<span class="text-muted">(${escapeHtml(clientAddr)})</span>` : '<span class="text-danger">(el cliente no tiene dirección cargada)</span>'}
+          </label>
+        </div>
+        <div class="mb-2" ${sameChecked ? 'style="display:none;"' : ''}>
+          <label class="form-label small">Origen</label>
+          <input class="form-control form-control-sm" name="origin_address" value="${escapeHtml(originVal)}" placeholder="Dirección o link de Maps" />
+        </div>
+        <div class="mb-0">
+          <label class="form-label small">Destino</label>
+          <input class="form-control form-control-sm" name="destination_address" value="${escapeHtml(destVal)}" placeholder="Dirección o link de Maps" />
+        </div>
+      </div>
+    `;
+    const chk = document.getElementById('sameAsClientChk');
+    const originInput = box.querySelector('[name="origin_address"]');
+    const destInput = box.querySelector('[name="destination_address"]');
+    chk.addEventListener('change', () => {
+      freightCache.sameAsClient = chk.checked;
+      if (!chk.checked) freightCache.origin = originInput ? originInput.value : '';
+      renderFreightSection();
+    });
+    if (originInput) originInput.addEventListener('input', () => { freightCache.origin = originInput.value; });
+    if (destInput) destInput.addEventListener('input', () => { freightCache.destination = destInput.value; });
   }
 
   function addRecurrence(dateStr, kind, i) {
@@ -132,10 +191,12 @@ window.ServiceForm = (() => {
     if (employeeId && form.employee_id) form.employee_id.value = employeeId;
     if (form.recurrence) form.recurrence.value = '';
     if (form.occurrences) form.occurrences.value = 4;
+    freightCache = { origin: '', destination: '', sameAsClient: true };
     document.getElementById('svcModalTitle').textContent = 'Nuevo servicio';
     renderDaySchedule();
     renderRecurrencePreview();
     renderProfitPreview();
+    renderFreightSection();
     renderPhotos(null);
     renderShare(null);
     modal.show();
@@ -154,10 +215,20 @@ window.ServiceForm = (() => {
     if (form.profit_pct) form.profit_pct.value = s.profit_pct != null ? s.profit_pct : 50;
     form.paid.checked = !!s.paid;
     if (form.employee_id) form.employee_id.value = s.employee_id || '';
+    // Pre-cargar cache de flete: si origen == direccion del cliente, marcamos "misma"
+    const clientAddr = (clients.find(c => c.id === s.client_id) || {}).address || '';
+    const origin = s.origin_address || '';
+    const sameAsClient = !origin || (clientAddr && origin.trim() === clientAddr.trim());
+    freightCache = {
+      origin: sameAsClient ? '' : origin,
+      destination: s.destination_address || '',
+      sameAsClient
+    };
     document.getElementById('svcModalTitle').textContent = 'Editar servicio';
     renderDaySchedule();
     renderRecurrencePreview();
     renderProfitPreview();
+    renderFreightSection();
     renderPhotos(s);
     renderShare(s);
     modal.show();
@@ -320,6 +391,10 @@ window.ServiceForm = (() => {
     if (s.client_phone) lines.push(`Tel: ${s.client_phone}`);
     if (s.client_address) lines.push(`Dirección: ${s.client_address}`);
     if (s.client_map_url) lines.push(`Mapa: ${s.client_map_url}`);
+    if (s.category === 'Fletes') {
+      if (s.origin_address) lines.push(`\nOrigen: ${s.origin_address}`);
+      if (s.destination_address) lines.push(`${s.origin_address ? '' : '\n'}Destino: ${s.destination_address}`);
+    }
     if (s.description) lines.push(`\nDetalle del trabajo:\n${s.description}`);
     if (s.price) lines.push(`\nPrecio acordado: $${Number(s.price).toLocaleString('es-AR')}`);
     return lines.join('\n');
@@ -443,6 +518,24 @@ window.ServiceForm = (() => {
       data.profit_pct = 50;
     }
     if (data.employee_id === '') data.employee_id = null;
+    // Flete: resolver origen y destino
+    if (data.category === 'Fletes') {
+      const freightBox = document.getElementById('freightSection');
+      if (freightBox) {
+        const destEl = freightBox.querySelector('[name="destination_address"]');
+        if (destEl) data.destination_address = destEl.value || null;
+        if (freightCache.sameAsClient) {
+          data.origin_address = getClientAddress() || null;
+        } else {
+          const originEl = freightBox.querySelector('[name="origin_address"]');
+          data.origin_address = originEl ? (originEl.value || null) : null;
+        }
+      }
+    } else {
+      // Rubros no-flete no deberian mandar estos campos
+      delete data.origin_address;
+      delete data.destination_address;
+    }
     const id = data.id;
     delete data.id;
     if (id) {

@@ -35,6 +35,8 @@ db.exec(`
     paid_at TEXT,
     completed INTEGER NOT NULL DEFAULT 0,
     completed_at TEXT,
+    origin_address TEXT,
+    destination_address TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
   );
@@ -109,6 +111,12 @@ if (!serviceColumns.includes('employee_id')) {
 }
 if (!serviceColumns.includes('profit_pct')) {
   db.exec('ALTER TABLE services ADD COLUMN profit_pct REAL NOT NULL DEFAULT 50');
+}
+if (!serviceColumns.includes('origin_address')) {
+  db.exec('ALTER TABLE services ADD COLUMN origin_address TEXT');
+}
+if (!serviceColumns.includes('destination_address')) {
+  db.exec('ALTER TABLE services ADD COLUMN destination_address TEXT');
 }
 
 const quoteColumns = db.prepare('PRAGMA table_info(quotes)').all().map(r => r.name);
