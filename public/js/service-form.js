@@ -402,6 +402,7 @@ window.ServiceForm = (() => {
     if (s.category === 'Fletes') {
       if (s.origin_address) lines.push(`\nOrigen: ${s.origin_address}`);
       if (s.destination_address) lines.push(`${s.origin_address ? '' : '\n'}Destino: ${s.destination_address}`);
+      if (s.operator_quote_notes) lines.push(`\nCotización acordada:\n${s.operator_quote_notes}`);
     }
     if (s.description) lines.push(`\nDetalle del trabajo:\n${s.description}`);
     if (s.price) lines.push(`\nPrecio acordado: $${Number(s.price).toLocaleString('es-AR')}`);
