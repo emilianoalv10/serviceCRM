@@ -56,7 +56,7 @@ window.ServiceForm = (() => {
   // ---------- freight (origen / destino solo para Fletes) ----------
   // Guardamos el estado en el DOM directamente para no romper nada si el modal
   // se cierra y reabre.
-  let freightCache = { origin: '', destination: '', sameAsClient: true };
+  let freightCache = { origin: '', destination: '', sameAsClient: true, operatorNotes: '' };
 
   function getClientAddress() {
     const id = Number(form.client_id.value || 0);
@@ -76,6 +76,7 @@ window.ServiceForm = (() => {
     const sameChecked = freightCache.sameAsClient;
     const originVal = sameChecked ? '' : (freightCache.origin || '');
     const destVal = freightCache.destination || '';
+    const opNotesVal = freightCache.operatorNotes || '';
     box.innerHTML = `
       <div class="border rounded p-2 mb-2" style="background:#f8f9fa;">
         <div class="small text-muted mb-2">📍 Direcciones del flete</div>
@@ -90,15 +91,20 @@ window.ServiceForm = (() => {
           <label class="form-label small">Origen</label>
           <input class="form-control form-control-sm" name="origin_address" value="${escapeHtml(originVal)}" placeholder="Dirección o link de Maps" />
         </div>
-        <div class="mb-0">
+        <div class="mb-2">
           <label class="form-label small">Destino</label>
           <input class="form-control form-control-sm" name="destination_address" value="${escapeHtml(destVal)}" placeholder="Dirección o link de Maps" />
+        </div>
+        <div class="mb-0">
+          <label class="form-label small">Cotización del operador <span class="text-muted">(interno, no se comparte con el cliente)</span></label>
+          <textarea class="form-control form-control-sm" name="operator_quote_notes" rows="2" placeholder="Ej: $20.000 con 2 ayudantes y camión grande">${escapeHtml(opNotesVal)}</textarea>
         </div>
       </div>
     `;
     const chk = document.getElementById('sameAsClientChk');
     const originInput = box.querySelector('[name="origin_address"]');
     const destInput = box.querySelector('[name="destination_address"]');
+    const opNotesInput = box.querySelector('[name="operator_quote_notes"]');
     chk.addEventListener('change', () => {
       freightCache.sameAsClient = chk.checked;
       if (!chk.checked) freightCache.origin = originInput ? originInput.value : '';
@@ -106,6 +112,7 @@ window.ServiceForm = (() => {
     });
     if (originInput) originInput.addEventListener('input', () => { freightCache.origin = originInput.value; });
     if (destInput) destInput.addEventListener('input', () => { freightCache.destination = destInput.value; });
+    if (opNotesInput) opNotesInput.addEventListener('input', () => { freightCache.operatorNotes = opNotesInput.value; });
   }
 
   function addRecurrence(dateStr, kind, i) {
@@ -191,7 +198,7 @@ window.ServiceForm = (() => {
     if (employeeId && form.employee_id) form.employee_id.value = employeeId;
     if (form.recurrence) form.recurrence.value = '';
     if (form.occurrences) form.occurrences.value = 4;
-    freightCache = { origin: '', destination: '', sameAsClient: true };
+    freightCache = { origin: '', destination: '', sameAsClient: true, operatorNotes: '' };
     document.getElementById('svcModalTitle').textContent = 'Nuevo servicio';
     renderDaySchedule();
     renderRecurrencePreview();
@@ -222,7 +229,8 @@ window.ServiceForm = (() => {
     freightCache = {
       origin: sameAsClient ? '' : origin,
       destination: s.destination_address || '',
-      sameAsClient
+      sameAsClient,
+      operatorNotes: s.operator_quote_notes || ''
     };
     document.getElementById('svcModalTitle').textContent = 'Editar servicio';
     renderDaySchedule();
@@ -524,6 +532,8 @@ window.ServiceForm = (() => {
       if (freightBox) {
         const destEl = freightBox.querySelector('[name="destination_address"]');
         if (destEl) data.destination_address = destEl.value || null;
+        const opNotesEl = freightBox.querySelector('[name="operator_quote_notes"]');
+        if (opNotesEl) data.operator_quote_notes = opNotesEl.value || null;
         if (freightCache.sameAsClient) {
           data.origin_address = getClientAddress() || null;
         } else {
@@ -535,6 +545,7 @@ window.ServiceForm = (() => {
       // Rubros no-flete no deberian mandar estos campos
       delete data.origin_address;
       delete data.destination_address;
+      delete data.operator_quote_notes;
     }
     const id = data.id;
     delete data.id;

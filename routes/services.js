@@ -107,7 +107,7 @@ function clampPct(v, fallback) {
 }
 
 router.post('/', (req, res) => {
-  const { client_id, category, description, service_date, service_time, price, paid, recurrence, occurrences, employee_id, profit_pct, origin_address, destination_address } = req.body;
+  const { client_id, category, description, service_date, service_time, price, paid, recurrence, occurrences, employee_id, profit_pct, origin_address, destination_address, operator_quote_notes } = req.body;
   if (!client_id) return res.status(400).json({ error: 'Cliente obligatorio' });
   if (!category) return res.status(400).json({ error: 'Categoría obligatoria' });
   if (!service_date) return res.status(400).json({ error: 'Fecha obligatoria' });
@@ -119,13 +119,14 @@ router.post('/', (req, res) => {
   const pct = clampPct(profit_pct, 50);
   const origin = category === 'Fletes' ? (origin_address || null) : null;
   const dest = category === 'Fletes' ? (destination_address || null) : null;
+  const opQuote = category === 'Fletes' ? (operator_quote_notes || null) : null;
 
   const recKind = recurrence && RECURRENCE.hasOwnProperty(recurrence) ? recurrence : null;
   const count = recKind ? Math.max(1, Math.min(52, Number(occurrences) || 1)) : 1;
 
   const insert = db.prepare(`
-    INSERT INTO services (client_id, category, description, service_date, service_time, price, profit_pct, paid, paid_at, employee_id, origin_address, destination_address)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO services (client_id, category, description, service_date, service_time, price, profit_pct, paid, paid_at, employee_id, origin_address, destination_address, operator_quote_notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const insertMany = db.transaction(() => {
@@ -133,7 +134,7 @@ router.post('/', (req, res) => {
     for (let i = 0; i < count; i++) {
       const date = recKind ? addRecurrence(service_date, recKind, i) : service_date;
       const paidAt = paidNum ? new Date().toISOString() : null;
-      const info = insert.run(client_id, category, description || null, date, time, priceNum, pct, paidNum, paidAt, empId, origin, dest);
+      const info = insert.run(client_id, category, description || null, date, time, priceNum, pct, paidNum, paidAt, empId, origin, dest, opQuote);
       ids.push(info.lastInsertRowid);
     }
     return ids;
@@ -145,7 +146,7 @@ router.post('/', (req, res) => {
 });
 
 router.put('/:id', (req, res) => {
-  const { client_id, category, description, service_date, service_time, price, paid, employee_id, profit_pct, origin_address, destination_address } = req.body;
+  const { client_id, category, description, service_date, service_time, price, paid, employee_id, profit_pct, origin_address, destination_address, operator_quote_notes } = req.body;
   const current = db.prepare('SELECT * FROM services WHERE id = ?').get(req.params.id);
   if (!current) return res.status(404).json({ error: 'No encontrado' });
   const paidNum = paid ? 1 : 0;
@@ -155,18 +156,20 @@ router.put('/:id', (req, res) => {
   const empId = employee_id === '' || employee_id === null ? null : (employee_id !== undefined ? Number(employee_id) : current.employee_id);
   const pct = profit_pct !== undefined ? clampPct(profit_pct, current.profit_pct) : current.profit_pct;
   const newCategory = category || current.category;
-  // Only persist origin/destination when the service is a flete; otherwise clear them
   let origin = current.origin_address;
   let dest = current.destination_address;
+  let opQuote = current.operator_quote_notes;
   if (newCategory === 'Fletes') {
     if (origin_address !== undefined) origin = origin_address || null;
     if (destination_address !== undefined) dest = destination_address || null;
+    if (operator_quote_notes !== undefined) opQuote = operator_quote_notes || null;
   } else {
     origin = null;
     dest = null;
+    opQuote = null;
   }
   db.prepare(`
-    UPDATE services SET client_id = ?, category = ?, description = ?, service_date = ?, service_time = ?, price = ?, profit_pct = ?, paid = ?, paid_at = ?, employee_id = ?, origin_address = ?, destination_address = ?
+    UPDATE services SET client_id = ?, category = ?, description = ?, service_date = ?, service_time = ?, price = ?, profit_pct = ?, paid = ?, paid_at = ?, employee_id = ?, origin_address = ?, destination_address = ?, operator_quote_notes = ?
     WHERE id = ?
   `).run(
     client_id || current.client_id,
@@ -181,6 +184,7 @@ router.put('/:id', (req, res) => {
     empId,
     origin,
     dest,
+    opQuote,
     req.params.id
   );
   res.json(db.prepare('SELECT * FROM services WHERE id = ?').get(req.params.id));

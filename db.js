@@ -37,6 +37,7 @@ db.exec(`
     completed_at TEXT,
     origin_address TEXT,
     destination_address TEXT,
+    operator_quote_notes TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
   );
@@ -117,6 +118,9 @@ if (!serviceColumns.includes('origin_address')) {
 }
 if (!serviceColumns.includes('destination_address')) {
   db.exec('ALTER TABLE services ADD COLUMN destination_address TEXT');
+}
+if (!serviceColumns.includes('operator_quote_notes')) {
+  db.exec('ALTER TABLE services ADD COLUMN operator_quote_notes TEXT');
 }
 
 const quoteColumns = db.prepare('PRAGMA table_info(quotes)').all().map(r => r.name);
